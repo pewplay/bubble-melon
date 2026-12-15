@@ -39,8 +39,16 @@
   var STEP = 1 / 60, SUBSTEPS = 8, VEL_ITERS = 6, POS_ITERS = 3;
   var CM = 0.6;                          // contact margin (keeps resting contacts alive)
   var SLOP = 0.25, MU = 0.35, MU_WALL = 0.3, RESTITUTION = 0.18;
-  var DANGER_TIME = 2.6;                 // seconds above the line before game over
-  var DROP_COOLDOWN = 0.42;
+  // Three modes (revision): Gentle drops smaller fruit and forgives a
+  // full jar for longer; Classic is the original jar; Juicy drops bigger
+  // fruit more often, is stricter at the line and scores x1.5.
+  var MODES = {
+    gentle:  { label: 'Gentle',  danger: 4.5, cooldown: 0.34, mult: 1,   weights: [38, 32, 20, 10, 0] },
+    classic: { label: 'Classic', danger: 2.6, cooldown: 0.42, mult: 1,   weights: [30, 26, 20, 14, 10] },
+    juicy:   { label: 'Juicy',   danger: 1.8, cooldown: 0.32, mult: 1.5, weights: [18, 24, 26, 18, 14] }
+  };
+  var mode = MODES[store.get('mode', 'classic')] ? store.get('mode', 'classic') : 'classic';
+  function modeConf() { return MODES[mode]; }
 
   // Fruit ladder: radius (world units), colours. Index = level.
   var FRUITS = [
@@ -57,7 +65,7 @@
     { name: 'Watermelon', r: 96, base: '#3aa655', light: '#8fe09c', dark: '#1f6e34', line: '#154f25' }
   ];
   var LAST = FRUITS.length - 1;
-  var DROP_WEIGHTS = [30, 26, 20, 14, 10];  // only the five smallest can be dropped
+  // only the five smallest fruits can be dropped (weights per mode, above)
 
   /* ------------------------------------------------------------------ */
   /* DOM                                                                 */
@@ -66,12 +74,17 @@
   var ctx = canvas.getContext('2d');
   var $ = function (id) { return document.getElementById(id); };
   var ui = {
-    corner: $('corner'), btnPause: $('btnPause'), btnMute: $('btnMute'),
-    menu: $('menu'), btnPlay: $('btnPlay'), menuBest: $('menuBest'), menuHint: $('menuHint'), menuFruits: $('menuFruits'),
-    pause: $('pause'), btnResume: $('btnResume'), btnRestart: $('btnRestart'),
-    over: $('over'), btnAgain: $('btnAgain'), newBest: $('newBest'), finalScore: $('finalScore'),
-    finalBest: $('finalBest'), finalBigImg: $('finalBigImg'), finalBigName: $('finalBigName')
+    corner: $('corner'), btnPause: $('btn-pause'), btnSound: $('btn-sound'),
+    btnSwap: $('btn-swap'), btnLabels: $('btn-labels'), sr: $('sr-status'),
+    start: $('start'), record: $('record'),
+    continueRow: $('continue-row'), btnContinue: $('btn-continue'),
+    overlay: $('overlay'), ovTitle: $('ov-title'), ovName: $('ov-name'),
+    ovText: $('ov-text'), ovPrimary: $('ov-primary'), ovSecondary: $('ov-secondary')
   };
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var labels = store.get('labels', '1') !== '0';
+  function isDark() { return document.documentElement.getAttribute('data-theme') === 'dark'; }
+  function announce(msg) { if (ui.sr) ui.sr.textContent = msg; }
 
   /* ------------------------------------------------------------------ */
   /* Small helpers                                                       */
@@ -85,10 +98,10 @@
     return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
   }
   function pickDropType() {
-    var total = 0, i;
-    for (i = 0; i < DROP_WEIGHTS.length; i++) total += DROP_WEIGHTS[i];
+    var w = modeConf().weights, total = 0, i;
+    for (i = 0; i < w.length; i++) total += w[i];
     var r = Math.random() * total;
-    for (i = 0; i < DROP_WEIGHTS.length; i++) { r -= DROP_WEIGHTS[i]; if (r < 0) return i; }
+    for (i = 0; i < w.length; i++) { r -= w[i]; if (r < 0) return i; }
     return 0;
   }
   function pointsFor(level) { return (level + 1) * (level + 2) / 2; }
@@ -549,7 +562,13 @@
   var popups = [];
   var bgBubbles = [];
   var score = 0, displayScore = 0;
-  var best = parseInt(store.get('best', '0'), 10) || 0;
+  var bests = {
+    gentle: parseInt(store.get('best:gentle', '0'), 10) || 0,
+    classic: parseInt(store.get('best', '0'), 10) || 0,
+    juicy: parseInt(store.get('best:juicy', '0'), 10) || 0
+  };
+  var best = bests[mode];
+  var swapUsed = false, saveT = 0;
   var maxLevel = 0;
   var current = 0, next = 0, cooldown = 0;
   var aimX = JW / 2, aimTarget = JW / 2;
@@ -589,6 +608,7 @@
     shake = 0; flash = 0;
     aimX = aimTarget = JW / 2;
     heldPop = 1; nextPop = 1;
+    swapUsed = false;
   }
 
   // A calm decorative pile shown behind the start menu
@@ -824,8 +844,10 @@
       }
       var bonus = chain >= 2 ? Math.round(pts * 0.5 * (chain - 1)) : 0;
       if (state === 'play') {
-        score += pts + bonus;
-        popups.push({ x: x, y: y - 10, text: '+' + (pts + bonus), color: F.line, life: 1, size: 18 + Math.min(t, 10) * 1.6 });
+        var gained = Math.round((pts + bonus) * modeConf().mult);
+        score += gained;
+        if (t >= 7 && t <= LAST) announce(F.name + '! Score ' + score + '.');
+        popups.push({ x: x, y: y - 10, text: '+' + gained, color: F.line, life: 1, size: 18 + Math.min(t, 10) * 1.6 });
         if (chain >= 2) {
           for (var pi = popups.length - 1; pi >= 0; pi--) if (popups[pi].combo) popups.splice(pi, 1);
           popups.push({ combo: true, x: x, y: y - 42, text: 'Combo x' + chain + '!', color: '#ff5f86', life: 1.2, size: 20 + Math.min(chain, 6) * 2 });
@@ -845,7 +867,7 @@
   /* ------------------------------------------------------------------ */
   function burst(x, y, t, scale) {
     var F = FRUITS[Math.min(t, LAST)], R = F.r;
-    var n = Math.round((10 + t * 3) * scale);
+    var n = reduced ? 4 : Math.round((10 + t * 3) * scale);
     for (var i = 0; i < n; i++) {
       var a = rand(0, TAU), sp = rand(120, 330 + t * 25) * scale;
       particles.push({
@@ -865,6 +887,7 @@
   }
 
   function sparkles(x, y, n, spread) {
+    if (reduced) n = Math.min(n, 6);
     var cols = ['#ffd93d', '#ff86a5', '#7ee0c8', '#ffffff', '#b98cff'];
     for (var i = 0; i < n; i++) {
       var a = rand(0, TAU), sp = rand(80, 260) * spread / 130;
@@ -916,7 +939,23 @@
       particles.push({ k: 1, x: aimX + Math.cos(a) * (f.r + 6), y: DROP_Y + Math.sin(a) * (f.r + 6), vx: Math.cos(a) * 70, vy: Math.sin(a) * 70 - 20, life: 0.4, max: 0.4, s: 2.5, c: '#fff' });
     }
     current = -1;
-    cooldown = DROP_COOLDOWN;
+    cooldown = modeConf().cooldown;
+    swapUsed = false;
+    saveRun();
+  }
+
+  // Swap the held fruit with the next one, once per drop (H key / button).
+  function swapFruit() {
+    if (state !== 'play' || current < 0 || next < 0 || swapUsed) return false;
+    var tmp = current; current = next; next = tmp;
+    swapUsed = true;
+    heldPop = 1; nextPop = 1;
+    aimTarget = clampAim(aimTarget); aimX = aimTarget;
+    Snd.click();
+    announce('Swapped: now dropping ' + FRUITS[current].name + ', next ' + FRUITS[next].name + '.');
+    refreshCorner();
+    saveRun();
+    return true;
   }
 
   function clampAim(x) {
@@ -930,8 +969,7 @@
       if (keys.left) aimTarget -= 330 * dt;
       if (keys.right) aimTarget += 330 * dt;
       aimTarget = clampAim(aimTarget);
-      aimX += (aimTarget - aimX) * Math.min(1, dt * 22);
-      aimX = clampAim(aimX);
+      aimX = aimTarget;   // same frame as the input, no chase lag
       if (current < 0) {
         cooldown -= dt;
         if (cooldown <= 0) {
@@ -944,6 +982,7 @@
     }
 
     physics(dt);
+    if (state === 'play') { saveT += dt; if (saveT > 2) { saveT = 0; saveRun(); } }
     if (state === 'play' || state === 'ending') doMerges();
     else mergePairs.length = 0;
 
@@ -973,7 +1012,7 @@
         dangerT += dt;
         warnBeat -= dt;
         if (warnBeat <= 0) { Snd.warn(); warnBeat = 0.5; }
-        if (dangerT >= DANGER_TIME) gameOver();
+        if (dangerT >= modeConf().danger) gameOver();
       } else {
         dangerT = Math.max(0, dangerT - dt * 2);
         warnBeat = 0;
@@ -986,9 +1025,9 @@
 
   function updateFx(dt) {
     updateParticles(dt);
-    shake = Math.max(0, shake - dt * 30);
-    flash = Math.max(0, flash - dt * 2.2);
-    holdBob += dt;
+    shake = reduced ? 0 : Math.max(0, shake - dt * 30);
+    flash = reduced ? 0 : Math.max(0, flash - dt * 2.2);
+    if (!reduced) holdBob += dt;
     heldPop = Math.max(0, heldPop - dt * 4);
     nextPop = Math.max(0, nextPop - dt * 4);
     displayScore += (score - displayScore) * Math.min(1, dt * 10);
@@ -1001,7 +1040,7 @@
     if (bgBubbles.length > target) bgBubbles.length = target;
     for (var i = 0; i < bgBubbles.length; i++) {
       var b = bgBubbles[i];
-      b.y -= b.sp * dt;
+      if (!reduced) b.y -= b.sp * dt;
       b.ph += dt;
       if (b.y < -b.r * 2) { b.y = H + b.r * 2; b.x = rand(0, W); }
     }
@@ -1056,7 +1095,7 @@
   /* Rendering                                                           */
   /* ------------------------------------------------------------------ */
   var FONT = '"Trebuchet MS", "Segoe UI", ui-rounded, system-ui, sans-serif';
-  var INK = '#5b2a5e';
+  function ink() { return isDark() ? '#f3e9ff' : '#5b2a5e'; }
 
   function rrect(x, y, w, h, r) {
     r = Math.min(r, w / 2, h / 2);
@@ -1071,13 +1110,19 @@
 
   function drawBackground() {
     var g = ctx.createLinearGradient(0, 0, W * 0.3, H);
-    g.addColorStop(0, '#c8efe2');
-    g.addColorStop(0.55, '#e7e6f6');
-    g.addColorStop(1, '#f8d8ea');
+    if (isDark()) {
+      g.addColorStop(0, '#1d1545');
+      g.addColorStop(0.55, '#2a1a4a');
+      g.addColorStop(1, '#3d1d4e');
+    } else {
+      g.addColorStop(0, '#c8efe2');
+      g.addColorStop(0.55, '#e7e6f6');
+      g.addColorStop(1, '#f8d8ea');
+    }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
     // soft polka dots
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillStyle = isDark() ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.28)';
     var step = 46;
     for (var y = 0, row = 0; y < H + step; y += step, row++) {
       for (var x = (row & 1) ? step / 2 : 0; x < W + step; x += step) {
@@ -1115,8 +1160,13 @@
     jarPath(0);
     ctx.closePath();
     var g = ctx.createLinearGradient(0, 0, 0, JH);
-    g.addColorStop(0, 'rgba(255,255,255,0.25)');
-    g.addColorStop(1, 'rgba(255,255,255,0.55)');
+    if (isDark()) {
+      g.addColorStop(0, 'rgba(255,255,255,0.06)');
+      g.addColorStop(1, 'rgba(255,255,255,0.16)');
+    } else {
+      g.addColorStop(0, 'rgba(255,255,255,0.25)');
+      g.addColorStop(1, 'rgba(255,255,255,0.55)');
+    }
     ctx.fillStyle = g;
     ctx.fill();
     // danger line
@@ -1168,6 +1218,17 @@
       var sx = 1 + f.sq, sy = 1 - f.sq;
       // shadow-ish rim to separate overlapping fruit
       blitFruit(f.t, mood, f.x, f.y + f.r * f.sq * 0.6, f.r, f.a, sx, sy);
+      if (labels) {
+        // ladder number badge: neighbours differ by number, not colour alone
+        var br = Math.max(7, f.r * 0.34), bx = f.x, by = f.y + f.r * 0.72;
+        ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU);
+        ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = FRUITS[f.t].line; ctx.stroke();
+        ctx.font = '900 ' + Math.round(br * 1.15) + 'px ' + FONT;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = FRUITS[f.t].line;
+        ctx.fillText(String(f.t + 1), bx, by + 0.5);
+      }
     }
   }
 
@@ -1304,7 +1365,7 @@
 
   function drawDangerCountdown() {
     if (state !== 'play' || dangerT <= 0.35) return;
-    var left = Math.max(0, DANGER_TIME - dangerT);
+    var left = Math.max(0, modeConf().danger - dangerT);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '900 30px ' + FONT;
@@ -1313,6 +1374,13 @@
     ctx.strokeText(txt, JW / 2, 30);
     ctx.fillStyle = '#ff3c64';
     ctx.fillText(txt, JW / 2, 30);
+    // warning triangle: shape, not colour alone
+    ctx.beginPath();
+    ctx.moveTo(JW / 2 - 52, 42); ctx.lineTo(JW / 2 - 36, 14); ctx.lineTo(JW / 2 - 20, 42); ctx.closePath();
+    ctx.fillStyle = '#ffc145'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#5b2a5e'; ctx.stroke();
+    ctx.font = '900 20px ' + FONT; ctx.fillStyle = '#5b2a5e';
+    ctx.fillText('!', JW / 2 - 36, 34);
   }
 
   // ---- HUD (screen space) ----
@@ -1321,18 +1389,18 @@
     ctx.shadowColor = 'rgba(91,42,94,0.18)';
     ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
     rrect(x, y, w, h, r);
-    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.fillStyle = isDark() ? 'rgba(28,22,54,0.82)' : 'rgba(255,255,255,0.78)';
     ctx.fill();
     ctx.restore();
     rrect(x, y, w, h, r);
-    ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = isDark() ? 'rgba(255,255,255,0.35)' : '#fff'; ctx.stroke();
   }
 
   function label(text, x, y, size, align, color, weight) {
     ctx.font = (weight || 800) + ' ' + Math.round(size) + 'px ' + FONT;
     ctx.textAlign = align || 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = color || INK;
+    ctx.fillStyle = color || ink();
     ctx.fillText(text, x, y);
   }
 
@@ -1402,19 +1470,19 @@
       y += ts * 1.6;
       var ch = 92 * u;
       card(cx - cw / 2, y, cw, ch, 22 * u);
-      label('SCORE', cx, y + 22 * u, 15 * u, 'center', INK, 800);
+      label('SCORE', cx, y + 22 * u, 15 * u, 'center', ink(), 800);
       label(scoreTxt, cx, y + 58 * u, fitText(scoreTxt, cw - 20, 42 * u), 'center', '#ff5f86', 900);
       y += ch + 12 * u;
       var bh = 62 * u;
       card(cx - cw / 2, y, cw, bh, 20 * u);
-      label('BEST', cx, y + 18 * u, 13 * u, 'center', INK, 800);
+      label('BEST', cx, y + 18 * u, 13 * u, 'center', ink(), 800);
       label(bestTxt, cx, y + 42 * u, fitText(bestTxt, cw - 20, 26 * u), 'center', '#3fb6a8', 900);
 
       // right panel: next + evolution ring
       var rx = panelR.x + panelR.w / 2;
       var ry = Math.max(70, H * 0.12);
       var nr = Math.min(52 * u, panelR.w * 0.25);
-      label('NEXT', rx, ry, 15 * u, 'center', INK, 800);
+      label('NEXT', rx, ry, 15 * u, 'center', ink(), 800);
       nextBubble(rx, ry + 14 * u + nr, nr);
       var top = ry + 14 * u + nr * 2 + 18 * u;
       var ringR = Math.min(panelR.w * 0.32, (H - top - 16) / 2 - 18 * u);
@@ -1423,13 +1491,13 @@
       var s = clamp(hudH / 90, 0.8, 1.5);
       var lx = Math.max(14, ox + 10 * s);
       var nrr = Math.min(hudH * 0.3, 40 * s);
-      var nx = Math.min(W / 2 + 10, W - 112 - nrr);
+      var nx = Math.min(W / 2 + 10, W - 205 - nrr);
       var ncy = hudH * 0.56;
       var maxW = nx - nrr - 14 - lx;
-      label('SCORE', lx, hudH * 0.24, 13 * s, 'left', INK, 800);
+      label('SCORE', lx, hudH * 0.24, 13 * s, 'left', ink(), 800);
       label(scoreTxt, lx, hudH * 0.52, fitText(scoreTxt, maxW, 36 * s), 'left', '#ff5f86', 900);
       label('BEST ' + bestTxt, lx, hudH * 0.8, fitText('BEST ' + bestTxt, maxW, 14 * s), 'left', '#3fb6a8', 900);
-      label('NEXT', nx, ncy - nrr - 9 * s, 12 * s, 'center', INK, 800);
+      label('NEXT', nx, ncy - nrr - 9 * s, 12 * s, 'center', ink(), 800);
       nextBubble(nx, ncy, nrr);
       // evolution strip below the jar
       var sy = Math.min(H - stripH / 2 - 2, wy(JH + 30) + stripH / 2);
@@ -1465,14 +1533,46 @@
   /* ------------------------------------------------------------------ */
   function show(el, on) { el.classList.toggle('hidden', !on); }
 
-  function startGame() {
+  function refreshCorner() {
+    ui.btnSwap.disabled = !(state === 'play' && current >= 0 && !swapUsed);
+    ui.btnLabels.setAttribute('aria-pressed', labels ? 'true' : 'false');
+    ui.btnSound.setAttribute('aria-pressed', Snd.muted ? 'false' : 'true');
+    ui.btnSound.setAttribute('aria-label', Snd.muted ? 'Sound off' : 'Sound on');
+  }
+
+  function refreshStart() {
+    ui.record.textContent =
+      'Best — Gentle ' + bests.gentle + ' · Classic ' + bests.classic + ' · Juicy ' + bests.juicy +
+      ' · Move to aim, click or Space to drop, H swaps, L numbers.';
+    show(ui.continueRow, !!loadRun());
+  }
+
+  function showStart() {
+    state = 'menu';
+    keys.left = keys.right = false;
+    aiming = false;
+    menuPile();
+    for (var i = 0; i < 180; i++) update(STEP);
+    show(ui.start, true);
+    show(ui.overlay, false);
+    show(ui.corner, false);
+    refreshStart();
+  }
+
+  function startGame(m, resume) {
     Snd.init();
     Snd.click();
+    if (m && MODES[m]) { mode = m; store.set('mode', mode); }
+    best = bests[mode];
     resetGame();
+    if (resume) restoreRun(resume);
     state = 'play';
-    show(ui.menu, false); show(ui.over, false); show(ui.pause, false);
+    show(ui.start, false);
+    show(ui.overlay, false);
     show(ui.corner, true);
-    show(ui.btnPause, true);
+    refreshCorner();
+    announce(modeConf().label + ' game. Dropping ' + FRUITS[current].name + ', next ' + FRUITS[next].name + '.');
+    saveRun();
   }
 
   function pauseGame() {
@@ -1480,65 +1580,90 @@
     state = 'paused';
     keys.left = keys.right = false;
     aiming = false;
-    show(ui.pause, true);
+    saveRun();
+    ui.ovTitle.textContent = 'Paused · ' + modeConf().label;
+    ui.ovName.textContent = 'Bubble Melon';
+    ui.ovText.textContent = 'Score ' + score + ' · Biggest fruit ' + FRUITS[maxLevel].name +
+      '. Move to aim, click or Space to drop, H swaps current and next once per drop.';
+    ui.ovPrimary.textContent = 'Resume';
+    ui.ovSecondary.textContent = 'Main menu';
+    show(ui.overlay, true);
+    refreshCorner();
   }
 
   function resumeGame() {
     if (state !== 'paused') return;
     Snd.init();
     state = 'play';
-    show(ui.pause, false);
+    show(ui.overlay, false);
     last = performance.now();
+    refreshCorner();
   }
 
   function gameOver() {
     state = 'ending';
     endT = 0;
-    shake = 8;
+    shake = reduced ? 0 : 8;
     Snd.over();
-    if (score > best) {
+    clearRun();
+    if (score > bests[mode]) {
+      bests[mode] = score;
       best = score;
-      store.set('best', best);
+      store.set(mode === 'classic' ? 'best' : 'best:' + mode, score);
       gameOver.newBest = true;
     } else gameOver.newBest = false;
-    show(ui.btnPause, false);
+    refreshCorner();
   }
 
   function showOver() {
     state = 'over';
-    ui.finalScore.textContent = score;
-    ui.finalBest.textContent = best;
-    ui.finalBigName.textContent = FRUITS[maxLevel].name;
-    ui.finalBigImg.src = iconURL(maxLevel);
-    show(ui.newBest, !!gameOver.newBest);
-    show(ui.over, true);
+    ui.ovTitle.textContent = 'The jar is full! · ' + modeConf().label;
+    ui.ovName.textContent = 'Bubble Melon';
+    ui.ovText.textContent = 'Score ' + score + (gameOver.newBest ? ' — new best!' : ' · Best ' + bests[mode]) +
+      ' · Biggest fruit ' + FRUITS[maxLevel].name + '.';
+    ui.ovPrimary.textContent = 'Play again';
+    ui.ovSecondary.textContent = 'Main menu';
+    show(ui.overlay, true);
+    announce('Game over. Score ' + score + '. Biggest fruit ' + FRUITS[maxLevel].name + '.');
   }
 
-  var iconCache = {};
-  function iconURL(t) {
-    if (!iconCache[t]) {
-      var sp = bakeSprite(t, 44 / SPRITE_PAD / 1.05, 0);
-      try { iconCache[t] = sp.cv.toDataURL('image/png'); } catch (e) { iconCache[t] = ''; }
-    }
-    return iconCache[t];
+  /* Continue: the jar is saved while playing and restored from the start
+     screen. Cleared when the jar fills up. */
+  function saveRun() {
+    if (state !== 'play' && state !== 'paused') return;
+    try {
+      store.set('run', JSON.stringify({
+        mode: mode, score: score, current: current, next: next,
+        maxLevel: maxLevel, swapUsed: swapUsed,
+        fruits: fruits.filter(function (f) { return !f.dead; }).map(function (f) {
+          return [f.t, Math.round(f.x * 10) / 10, Math.round(f.y * 10) / 10,
+                  Math.round(f.vx), Math.round(f.vy), Math.round(f.a * 100) / 100];
+        })
+      }));
+    } catch (e) { /* storage full/blocked: play on without Continue */ }
   }
-
-  function buildMenu() {
-    ui.menuBest.textContent = best;
-    ui.menuHint.textContent = isTouch
-      ? 'Drag anywhere to aim, release to drop.'
-      : 'Move the mouse or use ← → to aim. Click or press Space to drop.';
-    var lv = [0, 2, 4, 7, 10];
-    var sizes = [30, 38, 46, 54, 64];
-    ui.menuFruits.innerHTML = '';
-    for (var i = 0; i < lv.length; i++) {
-      var img = document.createElement('img');
-      img.src = iconURL(lv[i]);
-      img.alt = '';
-      img.width = img.height = sizes[i];
-      img.style.animationDelay = (i * 0.18) + 's';
-      ui.menuFruits.appendChild(img);
-    }
+  function loadRun() {
+    try {
+      var d = JSON.parse(store.get('run', 'null'));
+      if (!d || !MODES[d.mode] || !Array.isArray(d.fruits)) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+  function clearRun() { store.set('run', 'null'); }
+  function restoreRun(d) {
+    mode = d.mode; store.set('mode', mode); best = bests[mode];
+    score = displayScore = d.score || 0;
+    current = d.current >= 0 ? d.current : pickDropType();
+    next = d.next >= 0 ? d.next : pickDropType();
+    maxLevel = d.maxLevel || 0;
+    swapUsed = !!d.swapUsed;
+    fruits.length = 0;
+    d.fruits.forEach(function (a) {
+      var f = makeFruit(a[0], a[1], a[2]);
+      f.vx = a[3] || 0; f.vy = a[4] || 0; f.a = a[5] || 0;
+      f.armed = true; f.age = 1;
+      fruits.push(f);
+    });
   }
 
   function tapButton(btn, fn) {
@@ -1550,18 +1675,31 @@
     });
   }
 
-  tapButton(ui.btnPlay, startGame);
-  tapButton(ui.btnAgain, startGame);
-  tapButton(ui.btnRestart, startGame);
-  tapButton(ui.btnResume, resumeGame);
+  tapButton($('btn-gentle'), function () { startGame('gentle'); });
+  tapButton($('btn-classic'), function () { startGame('classic'); });
+  tapButton($('btn-juicy'), function () { startGame('juicy'); });
+  tapButton(ui.btnContinue, function () {
+    var d = loadRun();
+    if (d) startGame(d.mode, d); else refreshStart();
+  });
+  tapButton(ui.ovPrimary, function () {
+    if (state === 'paused') resumeGame();
+    else if (state === 'over') startGame(mode);
+  });
+  tapButton(ui.ovSecondary, function () { showStart(); });
   tapButton(ui.btnPause, pauseGame);
-  tapButton(ui.btnMute, function () {
+  tapButton(ui.btnSwap, function () { swapFruit(); });
+  tapButton(ui.btnLabels, function () {
+    labels = !labels;
+    store.set('labels', labels ? '1' : '0');
+    refreshCorner();
+  });
+  tapButton(ui.btnSound, function () {
     Snd.setMuted(!Snd.muted);
-    ui.btnMute.classList.toggle('muted', Snd.muted);
-    ui.btnMute.setAttribute('aria-label', Snd.muted ? 'Unmute sound' : 'Mute sound');
+    refreshCorner();
     Snd.click();
   });
-  ui.btnMute.classList.toggle('muted', Snd.muted);
+  refreshCorner();
 
   /* ------------------------------------------------------------------ */
   /* Input                                                               */
@@ -1576,12 +1714,12 @@
     aimPointer = e.pointerId;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     aimTarget = clampAim(toWorldX(e.clientX));
-    if (e.pointerType !== 'mouse') aimX = aimTarget;
+    aimX = aimTarget;   // same frame, mouse and finger alike
   });
   canvas.addEventListener('pointermove', function (e) {
     if (state !== 'play') return;
-    if (aiming && e.pointerId === aimPointer) aimTarget = clampAim(toWorldX(e.clientX));
-    else if (e.pointerType === 'mouse') aimTarget = clampAim(toWorldX(e.clientX));
+    if (aiming && e.pointerId === aimPointer) { aimTarget = clampAim(toWorldX(e.clientX)); aimX = aimTarget; }
+    else if (e.pointerType === 'mouse') { aimTarget = clampAim(toWorldX(e.clientX)); aimX = aimTarget; }
   });
   function release(e) {
     if (!aiming || e.pointerId !== aimPointer) return;
@@ -1603,11 +1741,15 @@
     Snd.init();
     if (k === 'ArrowLeft' || k === 'a' || k === 'A') { keys.left = true; e.preventDefault(); }
     else if (k === 'ArrowRight' || k === 'd' || k === 'D') { keys.right = true; e.preventDefault(); }
+    else if (k === 'h' || k === 'H') { if (!e.repeat) swapFruit(); }
+    else if (k === 'l' || k === 'L') { if (!e.repeat) ui.btnLabels.click(); }
+    else if (k === 'm' || k === 'M') { if (!e.repeat) ui.btnSound.click(); }
     else if (k === ' ' || k === 'Spacebar' || k === 'ArrowDown' || k === 'Enter' || k === 's' || k === 'S') {
+      if (document.activeElement && document.activeElement.tagName === 'BUTTON') return;
       e.preventDefault();
       if (e.repeat) return;
       if (state === 'play') dropFruit();
-      else if (state === 'menu' || state === 'over') startGame();
+      else if (state === 'menu' || state === 'over') startGame(mode);
       else if (state === 'paused') resumeGame();
     } else if (k === 'p' || k === 'P' || k === 'Escape') {
       if (state === 'play') pauseGame(); else if (state === 'paused') resumeGame();
@@ -1664,9 +1806,48 @@
     step: function (sec) { var n = Math.round(sec / STEP); for (var i = 0; i < n; i++) { update(STEP); updateFx(STEP); } }
   };
 
+  window.__bubbleMelon = {
+    state: function () {
+      return {
+        state: state, mode: mode, score: score, best: bests[mode],
+        fruits: fruits.length, current: current, next: next,
+        maxLevel: maxLevel, aimX: Math.round(aimX), swapUsed: swapUsed,
+        labels: labels, danger: Math.round(dangerT * 10) / 10
+      };
+    },
+    arrange: function (n) {
+      var conf = [
+        { mode: 'gentle', score: 486, seq: [[6, 75], [5, 205], [6, 335], [4, 140], [3, 275], [4, 360], [3, 70], [2, 180], [3, 320], [2, 110], [1, 240], [0, 300], [1, 160]] },
+        { mode: 'classic', score: 1240, seq: [[7, 85], [6, 230], [5, 345], [4, 150], [3, 290], [2, 80], [1, 215], [0, 340], [2, 130], [3, 265], [1, 190], [0, 330], [2, 60]] },
+        { mode: 'juicy', score: 2875, seq: [[8, 95], [7, 255], [6, 360], [5, 160], [4, 300], [3, 85], [4, 210], [2, 345], [3, 140], [1, 270], [2, 200], [0, 320], [1, 110]] }
+      ][n] || {};
+      startGame(conf.mode || 'classic');
+      (conf.seq || []).forEach(function (d) {
+        current = d[0]; cooldown = 0;
+        aimTarget = aimX = clampAim(d[1]);
+        dropFruit();
+        for (var i = 0; i < 36; i++) { update(STEP); updateFx(STEP); }
+      });
+      score = displayScore = conf.score || score;
+      maxLevel = Math.max.apply(null, (conf.seq || [[0]]).map(function (d) { return d[0]; }));
+      current = 1; next = 3; cooldown = 0; swapUsed = false;
+      aimTarget = aimX = JW / 2;
+      refreshCorner();
+      render();
+    },
+    fillToLine: function () {
+      // armed fruit above the line with the danger timer nearly out,
+      // to prove the timer ends the game
+      dangerT = Math.max(dangerT, modeConf().danger - 0.3);
+      for (var i = 0; i < 3; i++) {
+        var f = makeFruit(4, 80 + i * 130, -45);
+        f.armed = true; f.age = 2;
+        fruits.push(f);
+      }
+    }
+  };
+
   layout();
-  menuPile();
-  for (var i = 0; i < 180; i++) update(STEP);  // let the decorative pile settle
-  buildMenu();
+  showStart();
   requestAnimationFrame(frame);
 })();

@@ -1,56 +1,98 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
+  <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#cdeee2">
+  <meta name="theme-color" content="#0a0a0f">
   <title>Bubble Melon</title>
+  <script src="ui/pewplay-theme.js"></script>
+  <link rel="stylesheet" href="ui/pewplay-ui.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <canvas id="game" aria-label="Bubble Melon game area"></canvas>
+  <!-- Original PewPlay fruit marks. Every fruit also carries its ladder
+       number in game (toggle with L), so size and number, not colour
+       alone, tell neighbours apart. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-melon" viewBox="0 0 100 100">
+        <circle cx="50" cy="54" r="38" fill="#3aa655"/>
+        <path d="M32 22c-5 20-5 44 0 64M50 16c-3 24-3 52 0 76M68 22c5 20 5 44 0 64" fill="none" stroke="#1b6430" stroke-width="7" stroke-linecap="round"/>
+        <path d="M50 16c1-6 7-8 10-4" fill="none" stroke="#4f8a2a" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="38" cy="50" r="4" fill="#0d220f"/><circle cx="62" cy="50" r="4" fill="#0d220f"/>
+        <path d="M42 62c5 5 11 5 16 0" fill="none" stroke="#0d220f" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="50" cy="54" r="46" fill="none" stroke="rgba(255,255,255,.75)" stroke-width="3"/>
+        <ellipse cx="30" cy="26" rx="10" ry="5" fill="rgba(255,255,255,.8)" transform="rotate(-35 30 26)"/>
+      </symbol>
+    </defs>
+  </svg>
 
-  <div id="corner" class="hidden">
-    <button id="btnPause" class="round" aria-label="Pause">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
-    </button>
-    <button id="btnMute" class="round" aria-label="Mute sound">
-      <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>
-      <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg>
-    </button>
-  </div>
+  <main id="app">
+    <canvas id="game" role="img" aria-label="Glass jar of smiling fruit. Move to aim the bubble, click, tap or press Space to drop; matching fruit merge into the next bigger one."></canvas>
+    <p id="sr-status" class="sr-only" aria-live="polite"></p>
 
-  <div id="menu" class="overlay">
-    <div class="card">
-      <div class="fruit-row" id="menuFruits"></div>
-      <h1 class="logo"><span class="b">Bubble</span> <span class="m">Melon</span></h1>
-      <p class="tag">Drop, match and merge juicy fruit all the way up to a giant watermelon!</p>
-      <button id="btnPlay" class="btn primary">Play</button>
-      <p class="best">Best score: <b id="menuBest">0</b></p>
-      <p class="hint" id="menuHint">Move to aim, click or press Space to drop.</p>
+    <div id="corner" class="hidden">
+      <button id="btn-swap" class="pillbtn" type="button" aria-label="Swap current and next fruit (H)"><span class="swap-word">Swap </span>⇄</button>
+      <button id="btn-labels" class="pillbtn" type="button" aria-label="Toggle fruit number labels (L)" aria-pressed="true">123</button>
+      <button id="btn-pause" class="pp-iconbtn" type="button" aria-label="Pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg>
+      </button>
+      <button id="btn-sound" class="pp-iconbtn" type="button" aria-label="Sound on" aria-pressed="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7" fill="none" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
     </div>
-  </div>
 
-  <div id="pause" class="overlay hidden">
-    <div class="card">
-      <h2>Paused</h2>
-      <button id="btnResume" class="btn primary">Resume</button>
-      <button id="btnRestart" class="btn">Restart</button>
-    </div>
-  </div>
-
-  <div id="over" class="overlay hidden">
-    <div class="card">
-      <h2>The jar is full!</h2>
-      <div class="badge hidden" id="newBest">New best!</div>
-      <div class="final"><span>Score</span><b id="finalScore">0</b></div>
-      <div class="stats">
-        <div><span>Best</span><b id="finalBest">0</b></div>
-        <div><span>Biggest fruit</span><b id="finalBig"><img id="finalBigImg" alt=""> <i id="finalBigName">Cherry</i></b></div>
+    <section id="start" class="pp-start" aria-labelledby="start-title">
+      <div class="pp-start-inner">
+        <header class="pp-start-head">
+          <svg class="pp-icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-melon"/></svg>
+          <div>
+            <h1 id="start-title" class="pp-start-title">Bubble Melon</h1>
+            <p class="pp-start-lead">Drop smiling fruit into the glass jar and merge matching pairs, cherry to strawberry to grape, all the way up to a giant watermelon. Keep the pile below the dashed line!</p>
+          </div>
+        </header>
+        <div class="pp-modes">
+          <article class="pp-mode">
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#dff3ec"/><path d="M45 18v54c0 8 6 12 14 12h42c8 0 14-4 14-12V18" fill="rgba(255,255,255,.55)" stroke="#fff" stroke-width="5"/><circle cx="66" cy="66" r="15" fill="#ff9124"/><circle cx="94" cy="68" r="13" fill="#ffd83a"/><circle cx="80" cy="46" r="11" fill="#9b5de5"/><circle cx="80" cy="24" r="9" fill="#ec2a45"/><circle cx="80" cy="24" r="14" fill="none" stroke="#fff" stroke-width="2.5"/><rect x="8" y="8" width="56" height="16" rx="8" fill="#161622"/><text x="36" y="19.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="#fff">GENTLE</text></svg>
+            <h2 class="pp-mode-title">Gentle</h2>
+            <p class="pp-mode-text">Smaller fruit only, a quicker next bubble and longer before a full jar ends the game.</p>
+            <button id="btn-gentle" class="pp-btn primary" type="button">Play</button>
+          </article>
+          <article class="pp-mode">
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#e7e6f6"/><path d="M45 18v54c0 8 6 12 14 12h42c8 0 14-4 14-12V18" fill="rgba(255,255,255,.55)" stroke="#fff" stroke-width="5"/><circle cx="64" cy="62" r="19" fill="#7ccf3c"/><circle cx="98" cy="66" r="15" fill="#ff9124"/><circle cx="82" cy="40" r="12" fill="#ff4d6a"/><circle cx="104" cy="38" r="10" fill="#ffd83a"/><circle cx="62" cy="24" r="8" fill="#ec2a45"/><circle cx="62" cy="24" r="13" fill="none" stroke="#fff" stroke-width="2.5"/><rect x="8" y="8" width="58" height="16" rx="8" fill="#161622"/><text x="37" y="19.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="#fff">CLASSIC</text></svg>
+            <h2 class="pp-mode-title">Classic</h2>
+            <p class="pp-mode-text">The original jar: five small fruit to drop, chain merges for combo bonuses.</p>
+            <button id="btn-classic" class="pp-btn primary" type="button">Play</button>
+          </article>
+          <article class="pp-mode">
+            <svg class="pp-mode-art" preserveAspectRatio="xMidYMid meet" viewBox="0 0 160 90" aria-hidden="true"><rect width="160" height="90" fill="#2a1a4a"/><path d="M45 18v54c0 8 6 12 14 12h42c8 0 14-4 14-12V18" fill="rgba(255,255,255,.14)" stroke="#fff" stroke-width="5"/><circle cx="80" cy="58" r="25" fill="#3aa655"/><path d="M66 38c-3 13-3 27 0 40M80 34c-2 15-2 33 0 48M94 38c3 13 3 27 0 40" fill="none" stroke="#1b6430" stroke-width="5" stroke-linecap="round"/><circle cx="56" cy="30" r="9" fill="#ff4d6a"/><circle cx="106" cy="28" r="8" fill="#ffd83a"/><rect x="8" y="8" width="44" height="16" rx="8" fill="#161622"/><text x="30" y="19.5" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="#fff">×1.5</text></svg>
+            <h2 class="pp-mode-title">Juicy ×1.5</h2>
+            <p class="pp-mode-text">Bigger fruit drop more often and the line is stricter, score and a half again.</p>
+            <button id="btn-juicy" class="pp-btn primary" type="button">Play</button>
+          </article>
+        </div>
+        <div id="continue-row" class="hidden">
+          <button id="btn-continue" class="pp-btn" type="button">Continue</button>
+        </div>
+        <p id="record" class="pp-start-foot"></p>
       </div>
-      <button id="btnAgain" class="btn primary">Play again</button>
+    </section>
+
+    <div id="overlay" class="pp-overlay hidden">
+      <div class="pp-panel" role="dialog" aria-labelledby="ov-name">
+        <div class="pp-head">
+          <svg class="pp-icon" viewBox="0 0 100 100" aria-hidden="true"><use href="#i-melon"/></svg>
+          <div id="ov-title" class="pp-eyebrow"></div>
+          <h1 id="ov-name" class="pp-title">Bubble Melon</h1>
+        </div>
+        <p id="ov-text" class="pp-text"></p>
+        <div id="actions" class="pp-actions">
+          <button id="ov-primary" class="pp-btn primary" type="button">Resume</button>
+          <button id="ov-secondary" class="pp-btn" type="button">Main menu</button>
+        </div>
+      </div>
     </div>
-  </div>
+  </main>
 
   <script src="game.js"></script>
 </body>

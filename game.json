@@ -3,7 +3,7 @@
   "title": "Bubble Melon",
   "description": "Drop cute fruits into a glass jar and merge matching pairs into bigger ones until you grow a giant watermelon, free in your browser.",
   "about": "Bubble Melon is a cosy physics puzzle about a jar full of smiling fruit. A little cloud carries each fruit in a soap bubble along the top of the jar; you slide it into position and let go. The fruit drops, bounces, rolls and settles into the pile, and whenever two identical fruits touch they pop together into the next, bigger one.\n\nThe ladder climbs from cherry to strawberry, grape, lemon, orange, apple, pear, peach, pineapple and melon, all the way up to a huge watermelon. Only the five smallest fruits ever come out of the bubble, so every big fruit has to be built by hand, and one good drop can set off a chain of merges worth combo bonuses.\n\nThe real-time physics is what makes it so satisfying: fruits wedge into gaps, topple off towers and roll into neighbours you never planned for. If the pile pokes above the dashed line for too long, the jar is full and the game ends, so keep it low and tidy to chase your best score.",
-  "howToPlay": "Aim the fruit along the top of the jar and drop it; it falls with real physics. When two identical fruits touch, they merge into the next bigger fruit and you score points, with bonuses for quick chains. The game ends when the pile stays above the dashed line at the top of the jar for a couple of seconds.",
+  "howToPlay": "Aim the fruit along the top of the jar and drop it; it falls with real physics. When two identical fruits touch, they merge into the next bigger fruit and you score points, with bonuses for quick chains. Swap the held fruit with the next one once per drop when the pile needs the other one. The game ends when the pile stays above the dashed line at the top of the jar for a couple of seconds. Gentle drops smaller fruit and forgives a full jar for longer; Juicy drops bigger fruit more often, is stricter at the line and scores one and a half times.",
   "controls": [
     {
       "input": "Mouse",
@@ -22,6 +22,14 @@
       "action": "Aim with your finger, let go to drop"
     },
     {
+      "input": "H or Swap button",
+      "action": "Swap current and next fruit, once per drop"
+    },
+    {
+      "input": "L",
+      "action": "Toggle fruit number labels"
+    },
+    {
       "input": "P / Esc",
       "action": "Pause or resume"
     }
@@ -30,7 +38,8 @@
     "Keep your biggest fruits in one corner so smaller ones do not get trapped beneath them.",
     "Check the Next bubble before dropping, so you can leave a gap ready for the fruit that comes after.",
     "Line up fruits in increasing size along the bottom so one merge can trigger a whole chain of combos.",
-    "Small fruits can roll off rounded tops, so drop them into valleys between two fruits where they will stay put."
+    "Small fruits can roll off rounded tops, so drop them into valleys between two fruits where they will stay put.",
+    "Save the swap for when the next fruit fits the pile better than the one in the bubble; you get one swap per drop."
   ],
   "faq": [
     {

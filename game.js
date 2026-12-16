@@ -1,6 +1,10 @@
 /*
  * Bubble Melon — a fruit-merge physics puzzle.
  * Everything (art, physics, sound) is generated in code. No external assets.
+ * Zero-bar HUD in the game's own colours (mint, pink, plum): mode
+ * panel top-left, big score top-centre, red fullscreen top-right also
+ * in the menu, SWAP/123 bottom-right translucent at rest. The jar
+ * sits below the HUD band; next bubble and fruit ladder stay on canvas.
  *
  * World units: the jar's inner area spans x 0..JW, y 0..JH (y grows downward).
  * The physics is a sequential-impulse circle solver with sub-stepping and
@@ -74,7 +78,10 @@
   var ctx = canvas.getContext('2d');
   var $ = function (id) { return document.getElementById(id); };
   var ui = {
-    corner: $('corner'), btnPause: $('btn-pause'), btnSound: $('btn-sound'),
+    actions: $('actions'), hudMode: $('hud-mode'), hudModeName: $('hud-mode-name'),
+    hudModeSub: $('hud-mode-sub'), scoreboard: $('scoreboard'),
+    sbScore: $('sb-score'), sbBest: $('sb-best'),
+    btnFs: $('btn-fullscreen'), btnPause: $('btn-pause'), btnSound: $('btn-sound'),
     btnSwap: $('btn-swap'), btnLabels: $('btn-labels'), sr: $('sr-status'),
     start: $('start'), record: $('record'),
     continueRow: $('continue-row'), btnContinue: $('btn-continue'),
@@ -1050,7 +1057,7 @@
   /* Layout & resize                                                     */
   /* ------------------------------------------------------------------ */
   var W = 0, H = 0, dpr = 1, S = 1, ox = 0, oy = 0, landscape = false;
-  var hudH = 0, stripH = 0, panelL = null, panelR = null;
+  var hudH = 0, stripH = 0, panelL = null, panelR = null, topBand = 0;
 
   function layout() {
     W = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
@@ -1061,22 +1068,24 @@
     landscape = W >= H * 1.1;
     var bw, bh;
     if (landscape) {
-      var m = Math.max(8, H * 0.025);
-      S = Math.min((H - 2 * m) / BOXH, (W * 0.5) / BOXW);
+      /* jar below the DOM HUD band (mode / score / topbar) */
+      topBand = clamp(H * 0.17, 66, 108);
+      var m = Math.max(8, H * 0.02);
+      S = Math.min((H - topBand - m) / BOXH, (W * 0.5) / BOXW);
       bw = BOXW * S; bh = BOXH * S;
-      ox = (W - bw) / 2; oy = (H - bh) / 2;
-      panelL = { x: 0, y: 0, w: ox, h: H };
-      panelR = { x: ox + bw, y: 0, w: W - ox - bw, h: H };
+      ox = (W - bw) / 2; oy = topBand + (H - topBand - bh) / 2;
+      panelL = { x: 0, y: topBand, w: ox, h: H - topBand };
+      panelR = { x: ox + bw, y: topBand, w: W - ox - bw, h: H - topBand };
     } else {
-      hudH = clamp(H * 0.095, 66, 108);
+      /* two HUD rows in portrait: mode + topbar, then the scoreboard */
+      hudH = clamp(H * 0.19, 136, 168);
+      topBand = hudH;
       stripH = clamp(H * 0.065, 38, 70);
       S = Math.min((W - 16) / BOXW, (H - hudH - stripH - 6) / BOXH);
       bw = BOXW * S; bh = BOXH * S;
       // share spare height between a roomier HUD and fruit strip
       var spare = H - hudH - stripH - bh - 6;
       if (spare > 0) {
-        var addH = Math.min(spare * 0.4, 150 - hudH);
-        if (addH > 0) { hudH += addH; spare -= addH; }
         var addS = Math.min(spare * 0.5, 96 - stripH);
         if (addS > 0) { stripH += addS; }
       }
@@ -1111,9 +1120,9 @@
   function drawBackground() {
     var g = ctx.createLinearGradient(0, 0, W * 0.3, H);
     if (isDark()) {
-      g.addColorStop(0, '#1d1545');
-      g.addColorStop(0.55, '#2a1a4a');
-      g.addColorStop(1, '#3d1d4e');
+      g.addColorStop(0, '#17352e');
+      g.addColorStop(0.55, '#2b1e3a');
+      g.addColorStop(1, '#40203a');
     } else {
       g.addColorStop(0, '#c8efe2');
       g.addColorStop(0.55, '#e7e6f6');
@@ -1121,6 +1130,12 @@
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
+    // table the jar stands on
+    var tableY = Math.min(H - 26, wy(JH + 26));
+    ctx.fillStyle = isDark() ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.4)';
+    ctx.fillRect(0, tableY, W, H - tableY);
+    ctx.fillStyle = isDark() ? 'rgba(255,255,255,0.16)' : 'rgba(91,42,94,0.14)';
+    ctx.fillRect(0, tableY, W, 2);
     // soft polka dots
     ctx.fillStyle = isDark() ? 'rgba(255,255,255,0.07)' : 'rgba(255,255,255,0.28)';
     var step = 46;
@@ -1388,11 +1403,11 @@
     ctx.save();
     ctx.shadowColor = 'rgba(91,42,94,0.18)';
     ctx.shadowBlur = 12; ctx.shadowOffsetY = 4;
-    rrect(x, y, w, h, r);
-    ctx.fillStyle = isDark() ? 'rgba(28,22,54,0.82)' : 'rgba(255,255,255,0.78)';
+    rrect(x, y, w, h, Math.min(r, 10));
+    ctx.fillStyle = isDark() ? 'rgba(43,30,58,0.85)' : 'rgba(255,255,255,0.82)';
     ctx.fill();
     ctx.restore();
-    rrect(x, y, w, h, r);
+    rrect(x, y, w, h, Math.min(r, 10));
     ctx.lineWidth = 2; ctx.strokeStyle = isDark() ? 'rgba(255,255,255,0.35)' : '#fff'; ctx.stroke();
   }
 
@@ -1454,54 +1469,36 @@
   }
 
   function drawHUD() {
-    var scoreTxt = String(Math.round(displayScore));
-    var bestTxt = String(Math.max(best, score));
+    if (state === 'menu') return;   // DOM menu covers the jar
     if (landscape) {
-      // left panel: title + score + best
-      var pw = panelL.w, u = clamp(Math.min(pw / 260, H / 560), 0.55, 1.7);
-      var cw = Math.min(pw - 24 * u, 240 * u), cx = pw / 2;
-      var y = H * 0.1;
-      var ts = fitText('Bubble', cw, 40 * u);
-      ctx.save();
-      ctx.lineJoin = 'round';
-      label('Bubble', cx, y, ts, 'center', '#3fb6a8', 900);
-      label('Melon', cx, y + ts * 0.95, ts, 'center', '#ff5f86', 900);
-      ctx.restore();
-      y += ts * 1.6;
-      var ch = 92 * u;
-      card(cx - cw / 2, y, cw, ch, 22 * u);
-      label('SCORE', cx, y + 22 * u, 15 * u, 'center', ink(), 800);
-      label(scoreTxt, cx, y + 58 * u, fitText(scoreTxt, cw - 20, 42 * u), 'center', '#ff5f86', 900);
-      y += ch + 12 * u;
-      var bh = 62 * u;
-      card(cx - cw / 2, y, cw, bh, 20 * u);
-      label('BEST', cx, y + 18 * u, 13 * u, 'center', ink(), 800);
-      label(bestTxt, cx, y + 42 * u, fitText(bestTxt, cw - 20, 26 * u), 'center', '#3fb6a8', 900);
-
-      // right panel: next + evolution ring
+      var u = clamp(Math.min(panelR.w / 300, H / 560), 0.55, 1.6);
+      // right panel: next bubble in its own card
       var rx = panelR.x + panelR.w / 2;
-      var ry = Math.max(70, H * 0.12);
-      var nr = Math.min(52 * u, panelR.w * 0.25);
-      label('NEXT', rx, ry, 15 * u, 'center', ink(), 800);
-      nextBubble(rx, ry + 14 * u + nr, nr);
-      var top = ry + 14 * u + nr * 2 + 18 * u;
-      var ringR = Math.min(panelR.w * 0.32, (H - top - 16) / 2 - 18 * u);
-      if (ringR > 40) evolutionRing(rx, top + (H - top) / 2 - 4, ringR);
+      var nr = Math.min(54 * u, panelR.w * 0.24);
+      var cardW = Math.min(panelR.w - 36, nr * 2 + 56 * u);
+      var cardY = topBand + 18;
+      card(rx - cardW / 2, cardY, cardW, nr * 2 + 52 * u, 10);
+      label('NEXT', rx, cardY + 20 * u, 15 * u, 'center', ink(), 900);
+      nextBubble(rx, cardY + 34 * u + nr, nr);
+      // left panel: the fruit ladder as a ring, biggest fruit named
+      var lx = panelL.w / 2;
+      var ringTop = topBand + 18;
+      var ringR = Math.min(panelL.w * 0.25, (H - ringTop - 120) / 2);
+      if (ringR > 42) {
+        var lCardW = Math.min(panelL.w - 36, ringR * 2 + 84 * u);
+        card(lx - lCardW / 2, ringTop, lCardW, ringR * 2 + 92 * u, 10);
+        label('FRUIT LADDER', lx, ringTop + 20 * u, 14 * u, 'center', ink(), 900);
+        evolutionRing(lx, ringTop + 44 * u + ringR, ringR);
+        label('Biggest: ' + FRUITS[maxLevel].name, lx, ringTop + 70 * u + ringR * 2, 14 * u, 'center', '#e0486e', 900);
+      }
     } else {
-      var s = clamp(hudH / 90, 0.8, 1.5);
-      var lx = Math.max(14, ox + 10 * s);
-      var nrr = Math.min(hudH * 0.3, 40 * s);
-      var nx = Math.min(W / 2 + 10, W - 205 - nrr);
-      var ncy = hudH * 0.56;
-      var maxW = nx - nrr - 14 - lx;
-      label('SCORE', lx, hudH * 0.24, 13 * s, 'left', ink(), 800);
-      label(scoreTxt, lx, hudH * 0.52, fitText(scoreTxt, maxW, 36 * s), 'left', '#ff5f86', 900);
-      label('BEST ' + bestTxt, lx, hudH * 0.8, fitText('BEST ' + bestTxt, maxW, 14 * s), 'left', '#3fb6a8', 900);
-      label('NEXT', nx, ncy - nrr - 9 * s, 12 * s, 'center', ink(), 800);
+      // portrait: next bubble right of the scoreboard row, ladder below the jar
+      var nrr = 26;
+      var nx = W - 44, ncy = hudH - 40;
+      label('NEXT', nx, ncy - nrr - 10, 12, 'center', ink(), 900);
       nextBubble(nx, ncy, nrr);
-      // evolution strip below the jar
       var sy = Math.min(H - stripH / 2 - 2, wy(JH + 30) + stripH / 2);
-      var sx0 = Math.max(10, wx(-10)), sx1 = Math.min(W - 10, wx(JW + 10));
+      var sx0 = Math.max(10, wx(-10)), sx1 = Math.min(W - 198, wx(JW + 10));   // leave room for SWAP/123
       evolutionStrip(sx0, sx1, sy, stripH);
     }
   }
@@ -1533,6 +1530,23 @@
   /* ------------------------------------------------------------------ */
   function show(el, on) { el.classList.toggle('hidden', !on); }
 
+  var hudCache = '';
+  function syncHud() {
+    var inGame = state !== 'menu';
+    ui.hudMode.classList.toggle('hidden', !inGame);
+    ui.scoreboard.classList.toggle('hidden', !inGame);
+    ui.btnPause.classList.toggle('hidden', !inGame);
+    ui.actions.classList.toggle('hidden', !inGame);
+    if (!inGame) { hudCache = ''; return; }
+    var key = [mode, Math.round(displayScore), Math.max(best, score), maxLevel].join('|');
+    if (key === hudCache) return;
+    hudCache = key;
+    ui.hudModeName.textContent = modeConf().label + (mode === 'juicy' ? ' ×1.5' : '');
+    ui.hudModeSub.textContent = 'Biggest fruit: ' + FRUITS[maxLevel].name;
+    ui.sbScore.textContent = Math.round(displayScore);
+    ui.sbBest.textContent = Math.max(best, score);
+  }
+
   function refreshCorner() {
     ui.btnSwap.disabled = !(state === 'play' && current >= 0 && !swapUsed);
     ui.btnLabels.setAttribute('aria-pressed', labels ? 'true' : 'false');
@@ -1542,8 +1556,7 @@
 
   function refreshStart() {
     ui.record.textContent =
-      'Best — Gentle ' + bests.gentle + ' · Classic ' + bests.classic + ' · Juicy ' + bests.juicy +
-      ' · Move to aim, click or Space to drop, H swaps, L numbers.';
+      'Best — Gentle ' + bests.gentle + ' · Classic ' + bests.classic + ' · Juicy ' + bests.juicy;
     show(ui.continueRow, !!loadRun());
   }
 
@@ -1555,7 +1568,7 @@
     for (var i = 0; i < 180; i++) update(STEP);
     show(ui.start, true);
     show(ui.overlay, false);
-    show(ui.corner, false);
+    syncHud();
     refreshStart();
   }
 
@@ -1569,7 +1582,7 @@
     state = 'play';
     show(ui.start, false);
     show(ui.overlay, false);
-    show(ui.corner, true);
+    syncHud();
     refreshCorner();
     announce(modeConf().label + ' game. Dropping ' + FRUITS[current].name + ', next ' + FRUITS[next].name + '.');
     saveRun();
@@ -1584,7 +1597,7 @@
     ui.ovTitle.textContent = 'Paused · ' + modeConf().label;
     ui.ovName.textContent = 'Bubble Melon';
     ui.ovText.textContent = 'Score ' + score + ' · Biggest fruit ' + FRUITS[maxLevel].name +
-      '. Move to aim, click or Space to drop, H swaps current and next once per drop.';
+      '. Drag to aim and let go to drop; SWAP (bottom-right) trades current and next once per drop.';
     ui.ovPrimary.textContent = 'Resume';
     ui.ovSecondary.textContent = 'Main menu';
     show(ui.overlay, true);
@@ -1701,6 +1714,31 @@
   });
   refreshCorner();
 
+  /* fullscreen: red button inside the game, also in the menu.
+     Safari iPhone has no element fullscreen: button hidden.
+     If the request is refused (iframe without allowfullscreen) it hides. */
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function fsSupported() {
+    var el = document.documentElement;
+    return !!((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+              (el.requestFullscreen || el.webkitRequestFullscreen));
+  }
+  function syncFs() { ui.btnFs.setAttribute('aria-label', fsElement() ? 'Exit fullscreen' : 'Enter fullscreen'); }
+  if (!fsSupported()) ui.btnFs.classList.add('hidden');
+  document.addEventListener('fullscreenchange', syncFs);
+  document.addEventListener('webkitfullscreenchange', syncFs);
+  tapButton(ui.btnFs, function () {
+    try {
+      var pr;
+      if (fsElement()) pr = document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen();
+      else {
+        var el = document.documentElement;
+        pr = el.requestFullscreen ? el.requestFullscreen() : el.webkitRequestFullscreen();
+      }
+      if (pr && pr.catch) pr.catch(function () { ui.btnFs.classList.add('hidden'); });
+    } catch (err) { ui.btnFs.classList.add('hidden'); }
+  });
+
   /* ------------------------------------------------------------------ */
   /* Input                                                               */
   /* ------------------------------------------------------------------ */
@@ -1752,6 +1790,7 @@
       else if (state === 'menu' || state === 'over') startGame(mode);
       else if (state === 'paused') resumeGame();
     } else if (k === 'p' || k === 'P' || k === 'Escape') {
+      if (k === 'Escape' && fsElement()) return;   // Esc leaves fullscreen, no pause
       if (state === 'play') pauseGame(); else if (state === 'paused') resumeGame();
     }
   });
@@ -1780,6 +1819,7 @@
     last = now;
     if (!(dt > 0)) dt = 0;
     if (dt > 0.1) dt = 0.1;
+    syncHud();
     if (state !== 'paused') {
       acc += dt;
       var n = 0;

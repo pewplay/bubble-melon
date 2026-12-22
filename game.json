@@ -1,9 +1,10 @@
 {
   "$schema": "https://raw.githubusercontent.com/pewplay/pewplay/main/schema/game.schema.json",
   "title": "Bubble Melon",
-  "description": "Drop cute fruits into a glass jar and merge matching pairs into bigger ones until you grow a giant watermelon, free in your browser.",
+  "seoTitle": "Bubble Melon: Free Fruit Merge Puzzle Game Online",
+  "description": "Bubble Melon is a free browser puzzle where you drop cute fruit into a jar and merge matching pairs until you grow a giant watermelon.",
   "about": "Bubble Melon is a cosy physics puzzle about a jar full of smiling fruit. A little cloud carries each fruit in a soap bubble along the top of the jar; you slide it into position and let go. The fruit drops, bounces, rolls and settles into the pile, and whenever two identical fruits touch they pop together into the next, bigger one.\n\nThe ladder climbs from cherry to strawberry, grape, lemon, orange, apple, pear, peach, pineapple and melon, all the way up to a huge watermelon. Only the five smallest fruits ever come out of the bubble, so every big fruit has to be built by hand, and one good drop can set off a chain of merges worth combo bonuses.\n\nThe real-time physics is what makes it so satisfying: fruits wedge into gaps, topple off towers and roll into neighbours you never planned for. If the pile pokes above the dashed line for too long, the jar is full and the game ends, so keep it low and tidy to chase your best score.",
-  "howToPlay": "Aim the fruit along the top of the jar and drop it; it falls with real physics. When two identical fruits touch, they merge into the next bigger fruit and you score points, with bonuses for quick chains. Swap the held fruit with the next one once per drop with the SWAP button bottom-right (or H) when the pile needs the other one. The score sits big at the top and the red button top-right is fullscreen. The game ends when the pile stays above the dashed line at the top of the jar for a couple of seconds. Gentle drops smaller fruit and forgives a full jar for longer; Juicy drops bigger fruit more often, is stricter at the line and scores one and a half times.",
+  "howToPlay": "In Bubble Melon, you drop fruit into a jar and merge matching pairs for the highest score you can. Move along the top, aim and let go; the fruit bounces and rolls with real physics. Two identical fruits that touch become the next bigger one, from cherry up to watermelon. Only the five smallest come out of the bubble. Once per drop, you can swap the held fruit with the next one using SWAP or H.\n\nMerges score points, with bonuses for quick chains. The game ends when the pile stays above the dashed line for a couple of seconds. Gentle drops smaller fruit and allows a full jar for longer. Juicy drops bigger fruit more often, is stricter at the line and scores one and a half times.",
   "controls": [
     {
       "input": "Mouse",
@@ -47,12 +48,24 @@
   ],
   "faq": [
     {
+      "question": "How do you play Bubble Melon?",
+      "answer": "Aim the fruit above the jar and drop it. Make identical fruits touch so they merge into bigger ones, and keep the pile below the dashed line for as long as possible."
+    },
+    {
+      "question": "What is the fruit order in Bubble Melon?",
+      "answer": "Fruits grow from cherry to strawberry, grape, lemon, orange, apple, pear, peach, pineapple and melon, and finally to a huge watermelon."
+    },
+    {
+      "question": "Can you swap fruit before dropping it?",
+      "answer": "Yes. Press the SWAP button or H to exchange the held fruit with the next one. You get one swap per drop, so use it when the other fruit fits better."
+    },
+    {
       "question": "Is Bubble Melon free to play?",
       "answer": "Yes, Bubble Melon is completely free and runs in your browser with no download or sign-up."
     },
     {
       "question": "Can I play Bubble Melon on my phone or tablet?",
-      "answer": "Yes, drag anywhere on the screen to aim and lift your finger to drop; the jar fits both portrait and landscape screens, SWAP sits bottom-right and the red button top-right opens fullscreen."
+      "answer": "Yes, drag anywhere on the screen to aim and lift your finger to drop; the jar fits both portrait and landscape screens, with SWAP at the bottom right."
     },
     {
       "question": "What happens when two watermelons meet?",
